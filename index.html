@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Phone Thermal Explosion Simulator RON</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: radial-gradient(circle at center, #181a20 0%, #0b0c10 100%);
+    color: #f0f2f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh; width: 100vw;
+    display: flex; flex-direction: column;
+  }
+  #top-bar {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 30; pointer-events: none;
+  }
+  #money-badge {
+    pointer-events: auto;
+    background: rgba(16, 185, 129, 0.18);
+    border: 1.5px solid #10b981;
+    color: #34d399;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-weight: 800; font-size: 16px;
+    box-shadow: 0 4px 15px rgba(16, 185, 129, 0.25);
+    display: flex; align-items: center; gap: 6px;
+  }
+  #money-popup {
+    position: absolute; top: 52px; left: 28px;
+    color: #4ade80; font-weight: 900; font-size: 20px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    opacity: 0; pointer-events: none; z-index: 35;
+  }
+  #menu-btn {
+    pointer-events: auto;
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; font-size: 22px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  #canvas-container { position: relative; flex: 1; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #warning-banner {
+    position: absolute; top: 66px; left: 50%; transform: translateX(-50%);
+    background: rgba(220, 38, 38, 0.92); border: 2px solid #fca5a5;
+    color: #fff; padding: 6px 16px; border-radius: 999px;
+    font-weight: 800; font-size: 12px; letter-spacing: 0.8px;
+    display: none; z-index: 15; white-space: nowrap;
+  }
+  #modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 50; padding: 16px;
+  }
+  #modal-card {
+    background: #161922; border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 20px; width: 100%; max-width: 400px; max-height: 82vh;
+    padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+  }
+  .modal-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .tab-btn {
+    padding: 9px 4px; border-radius: 10px; border: none;
+    background: #262b38; color: #94a3b8; font-weight: 700; font-size: 12px;
+  }
+  .tab-btn.active { background: #38bdf8; color: #0f172a; }
+  .scroll-list { overflow-y: auto; max-height: 55vh; padding-right: 2px; }
+  .phone-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #1e2330; padding: 11px 12px; border-radius: 12px;
+    border: 1.5px solid transparent; margin-bottom: 8px; gap: 8px;
+  }
+  .phone-item.selected { border-color: #38bdf8; background: #1e293b; }
+  .phone-title { font-weight: 700; font-size: 13.5px; color: #f8fafc; }
+  .phone-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .action-pill {
+    padding: 7px 12px; border-radius: 8px; border: none;
+    font-weight: 700; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+  }
+  .pill-select { background: #10b981; color: #064e3b; }
+  .pill-buy { background: #f59e0b; color: #451a03; }
+  .pill-active { background: #334155; color: #38bdf8; }
+  .skin-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); flex-shrink: 0; }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #1e2330; padding: 12px 14px; border-radius: 12px;
+    font-size: 14px; font-weight: 600;
+  }
+  #control-panel {
+    background: rgba(22, 25, 32, 0.94);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 12px 16px 18px; z-index: 20;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .slider-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px; }
+  input[type="range"] { -webkit-appearance: none; width: 100%; height: 6px; background: #334155; border-radius: 4px; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: #f8fafc; border: 2px solid #f97316;
+  }
+  .sub-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn-group { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  button.ctrl {
+    border: none; border-radius: 10px; padding: 10px 6px;
+    font-size: 12px; font-weight: 700; color: #fff;
+  }
+  #btn-stress { background: linear-gradient(135deg, #ea580c, #dc2626); }
+  #btn-stress.active { background: #facc15; color: #0f172a; }
+  #btn-slowmo { background: #334155; }
+  #btn-slowmo.active { background: #0284c7; }
+  #btn-reset { background: #10b981; color: #064e3b; }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <div id="money-badge">💵 <span id="money-val">0</span> Lei</div>
+  <div id="menu-btn">⋮</div>
+</div>
+<div id="money-popup">+150 Lei</div>
+
+<div id="canvas-container">
+  <div id="warning-banner">⚠️ SUPRAÎNCĂLZIRE CRITICĂ</div>
+  <canvas id="simCanvas"></canvas>
+</div>
+
+<div id="modal-overlay">
+  <div id="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="font-size:16px;">Magazin Telefoane • <span id="modal-money">0</span> Lei</strong>
+      <button id="close-modal" style="background:none;border:none;color:#94a3b8;font-size:20px;padding:4px 8px;">✕</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" id="tab-phones">📱 Telefoane</button>
+      <button class="tab-btn" id="tab-skins">🎨 Huse/Skin</button>
+      <button class="tab-btn" id="tab-settings">⚙️ Setări</button>
+    </div>
+    <div id="view-phones" class="scroll-list"></div>
+    <div id="view-skins" class="scroll-list" style="display:none;"></div>
+    <div id="view-settings" style="display:none;flex-direction:column;gap:10px;">
+      <div class="setting-row">
+        <span>🔊 Sunete ASMR</span>
+        <input type="checkbox" id="chk-sound" checked style="width:20px;height:20px;">
+      </div>
+      <div class="setting-row">
+        <span>📳 Vibrație la explozie</span>
+        <input type="checkbox" id="chk-vib" checked style="width:20px;height:20px;">
+      </div>
+      <div class="setting-row">
+        <span>🔄 Resetează progresul</span>
+        <button id="btn-reset-money" class="action-pill pill-buy">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="control-panel">
+  <div>
+    <div class="slider-header">
+      <span id="phone-name-label">Nokia 3310 • Temperatură</span>
+      <span id="temp-display" style="color:#38bdf8;font-weight:700;">20 °C</span>
+    </div>
+    <input type="range" id="temp-slider" min="20" max="120" value="20" step="0.5">
+  </div>
+  <div class="sub-sliders">
+    <div>
+      <div class="slider-header"><span>Forță Explozie</span><span id="force-display">1.0x</span></div>
+      <input type="range" id="force-slider" min="0.4" max="2.2" value="1.0" step="0.1">
+    </div>
+    <div>
+      <div class="slider-header"><span>Gravitație</span><span id="grav-display">1.0x</span></div>
+      <input type="range" id="grav-slider" min="0.2" max="2.5" value="1.0" step="0.1">
+    </div>
+  </div>
+  <div class="btn-group">
+    <button class="ctrl" id="btn-stress">🔥 Stress Test</button>
+    <button class="ctrl" id="btn-slowmo">⏱️ Slow-Mo</button>
+    <button class="ctrl" id="btn-reset">🔧 Repair</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('canvas-container');
+
+  // Telefoane cu prețuri reale în Lei (RON), inclusiv HONOR Magic 8 Lite
+  const PHONES = [
+    { id: 'nokia3310', name: 'Nokia 3310', price: 0, body: '#1e293b', frame: '#64748b', radius: 42, desc: 'Gratuit (Start) • +150 Lei / explozie', reward: 150, heatSpeed: 13 },
+    { id: 'note7', name: 'Galaxy Note 7', price: 750, body: '#1e3a5f', frame: '#94a3b8', radius: 22, desc: 'Preț: 750 Lei • Se încinge ultra-rapid! (+220 Lei)', reward: 220, heatSpeed: 24 },
+    { id: 'magic8lite', name: 'HONOR Magic 8 Lite', price: 1649, body: '#2c4239', frame: '#8da399', radius: 26, desc: 'Preț: 1.649 Lei • Baterie 7500mAh & inel 108MP (+310 Lei)', reward: 310, heatSpeed: 12 },
+    { id: 'edge50', name: 'Motorola Edge 50 Fusion', price: 1699, body: '#0f766e', frame: '#2dd4bf', radius: 26, desc: 'Preț: 1.699 Lei • Vegan Leather (+330 Lei)', reward: 330, heatSpeed: 16 },
+    { id: 'nothing2a', name: 'Nothing Phone (2a) Plus', price: 2199, body: '#18181b', frame: '#d4d4d8', radius: 28, desc: 'Preț: 2.199 Lei • Lumini Glyph LED (+400 Lei)', reward: 400, heatSpeed: 16 },
+    { id: 'iphone13', name: 'iPhone 13', price: 2799, body: '#14161b', frame: '#2c303a', radius: 32, desc: 'Preț: 2.799 Lei • Midnight Black (+480 Lei)', reward: 480, heatSpeed: 15 },
+    { id: 'pixel9', name: 'Google Pixel 9 Pro', price: 4899, body: '#374151', frame: '#d1d5db', radius: 28, desc: 'Preț: 4.899 Lei • Bară foto Pro (+750 Lei)', reward: 750, heatSpeed: 15 },
+    { id: 'rog8', name: 'ASUS ROG Phone 8', price: 5299, body: '#090d16', frame: '#ef4444', radius: 18, desc: 'Preț: 5.299 Lei • Gaming RGB (+850 Lei)', reward: 850, heatSpeed: 18 },
+    { id: 'xiaomi15u', name: 'Xiaomi 15 Ultra', price: 6499, body: '#1c1917', frame: '#d6d3d1', radius: 24, desc: 'Preț: 6.499 Lei • Modul Leica uriaș (+1.050 Lei)', reward: 1050, heatSpeed: 16 },
+    { id: 's25ultra', name: 'Galaxy S25 Ultra', price: 6699, body: '#27272a', frame: '#a1a1aa', radius: 10, desc: 'Preț: 6.699 Lei • Titan • 5 lentile (+1.100 Lei)', reward: 1100, heatSpeed: 15 },
+    { id: 'iphone16pm', name: 'iPhone 16 Pro Max', price: 7199, body: '#3f352c', frame: '#bfa78a', radius: 34, desc: 'Preț: 7.199 Lei • Desert Titanium (+1.250 Lei)', reward: 1250, heatSpeed: 15 }
+  ];
+
+  // Huse / Skin-uri cu prețuri reale în Lei (RON)
+  const SKINS = [
+    { id: 'default', name: 'Fără Husă (Original)', price: 0, desc: 'Finisajul din fabrică (0 Lei)', preview: 'linear-gradient(135deg,#334155,#0f172a)' },
+    { id: 'silicone', name: 'Husă Silicon Mat', price: 69, desc: 'Preț: 69 Lei • Aderență soft-touch', preview: 'linear-gradient(135deg,#3b82f6,#1d4ed8)' },
+    { id: 'transparent', name: 'Husă Clear MagSafe', price: 119, desc: 'Preț: 119 Lei • Vezi interiorul', preview: 'radial-gradient(circle,#38bdf8,#0f172a)' },
+    { id: 'dbrand_carbon', name: 'Skin dbrand Carbon', price: 149, desc: 'Preț: 149 Lei • Fibră de carbon 3M', preview: 'repeating-linear-gradient(45deg,#18181b,#18181b 4px,#27272a 4px,#27272a 8px)' },
+    { id: 'magma', name: 'Skin dbrand Teardown Red', price: 169, desc: 'Preț: 169 Lei • Ediție specială roșie', preview: 'linear-gradient(135deg,#dc2626,#f97316)' },
+    { id: 'leather', name: 'Husă Piele Naturală', price: 289, desc: 'Preț: 289 Lei • Piele maro premium', preview: 'linear-gradient(135deg,#92400e,#451a03)' },
+    { id: 'kevlar', name: 'Husă Pitaka Aramid Kevlar', price: 349, desc: 'Preț: 349 Lei • Fibră aramidă ultra-subțire', preview: 'linear-gradient(135deg,#1e293b,#090d16)' },
+    { id: 'gold24k', name: 'Caviar Aur 24K (Ediție Lux)', price: 12500, desc: 'Preț: 12.500 Lei • Placat cu aur veritabil', preview: 'linear-gradient(135deg,#fde047,#ca8a04)' }
+  ];
+
+  let money = parseInt(localStorage.getItem('sim_money_ron') || '0', 10);
+  let unlockedPhones = JSON.parse(localStorage.getItem('sim_unlocked_ron') || '["nokia3310"]');
+  let currentPhoneId = localStorage.getItem('sim_current_ron') || 'nokia3310';
+  let unlockedSkins = JSON.parse(localStorage.getItem('sim_skins_ron') || '["default"]');
+  let currentSkinId = localStorage.getItem('sim_current_skin_ron') || 'default';
+  let soundEnabled = true;
+  let vibEnabled = true;
+
+  const moneyVal = document.getElementById('money-val');
+  const modalMoney = document.getElementById('modal-money');
+  const moneyPopup = document.getElementById('money-popup');
+  const phoneNameLabel = document.getElementById('phone-name-label');
+
+  function formatRON(n) {
+    return n.toLocaleString('ro-RO');
+  }
+
+  function saveState() {
+    localStorage.setItem('sim_money_ron', String(money));
+    localStorage.setItem('sim_unlocked_ron', JSON.stringify(unlockedPhones));
+    localStorage.setItem('sim_current_ron', currentPhoneId);
+    localStorage.setItem('sim_skins_ron', JSON.stringify(unlockedSkins));
+    localStorage.setItem('sim_current_skin_ron', currentSkinId);
+    moneyVal.textContent = formatRON(money);
+    if (modalMoney) modalMoney.textContent = formatRON(money);
+    const p = PHONES.find(x => x.id === currentPhoneId) || PHONES[0];
+    phoneNameLabel.textContent = p.name + ' • Temperatură';
+  }
+  saveState();
+
+  function addReward(amount) {
+    money += amount;
+    saveState();
+    moneyPopup.textContent = '+' + formatRON(amount) + ' Lei';
+    moneyPopup.style.transition = 'none';
+    moneyPopup.style.opacity = '1';
+    moneyPopup.style.transform = 'translateY(0px)';
+    requestAnimationFrame(() => {
+      moneyPopup.style.transition = 'transform 0.85s ease-out, opacity 0.85s ease-out';
+      moneyPopup.style.opacity = '0';
+      moneyPopup.style.transform = 'translateY(-30px)';
+    });
+  }
+
+  const modalOverlay = document.getElementById('modal-overlay');
+  const viewPhones = document.getElementById('view-phones');
+  const viewSkins = document.getElementById('view-skins');
+  const viewSettings = document.getElementById('view-settings');
+  const tabPhones = document.getElementById('tab-phones');
+  const tabSkins = document.getElementById('tab-skins');
+  const tabSettings = document.getElementById('tab-settings');
+
+  function renderPhoneShop() {
+    viewPhones.innerHTML = '';
+    PHONES.forEach(p => {
+      const isUnlocked = unlockedPhones.includes(p.id);
+      const isSelected = currentPhoneId === p.id;
+      const row = document.createElement('div');
+      row.className = 'phone-item' + (isSelected ? ' selected' : '');
+
+      const info = document.createElement('div');
+      info.innerHTML = `<div class="phone-title">${p.name}</div><div class="phone-sub">${p.desc}</div>`;
+
+      const btn = document.createElement('button');
+      btn.className = 'action-pill ' + (isSelected ? 'pill-active' : (isUnlocked ? 'pill-select' : 'pill-buy'));
+      if (isSelected) btn.textContent = 'Selectat';
+      else if (isUnlocked) btn.textContent = 'Alege';
+      else btn.textContent = formatRON(p.price) + ' Lei';
+
+      btn.onclick = () => {
+        if (isUnlocked) {
+          currentPhoneId = p.id;
+          saveState();
+          repairPhone();
+          renderPhoneShop();
+        } else if (money >= p.price) {
+          money -= p.price;
+          unlockedPhones.push(p.id);
+          currentPhoneId = p.id;
+          saveState();
+          repairPhone();
+          renderPhoneShop();
+        } else {
+          btn.textContent = 'Lipsă Lei';
+          setTimeout(renderPhoneShop, 750);
+        }
+      };
+
+      row.appendChild(info);
+      row.appendChild(btn);
+      viewPhones.appendChild(row);
+    });
+  }
+
+  function renderSkinShop() {
+    viewSkins.innerHTML = '';
+    SKINS.forEach(s => {
+      const isUnlocked = unlockedSkins.includes(s.id);
+      const isSelected = currentSkinId === s.id;
+      const row = document.createElement('div');
+      row.className = 'phone-item' + (isSelected ? ' selected' : '');
+
+      const left = document.createElement('div');
+      left.style.display = 'flex';
+      left.style.alignItems = 'center';
+      left.style.gap = '10px';
+      left.innerHTML = `<div class="skin-dot" style="background:${s.preview}"></div><div><div class="phone-title">${s.name}</div><div class="phone-sub">${s.desc}</div></div>`;
+
+      const btn = document.createElement('button');
+      btn.className = 'action-pill ' + (isSelected ? 'pill-active' : (isUnlocked ? 'pill-select' : 'pill-buy'));
+      if (isSelected) btn.textContent = 'Aplicat';
+      else if (isUnlocked) btn.textContent = 'Aplică';
+      else btn.textContent = formatRON(s.price) + ' Lei';
+
+      btn.onclick = () => {
+        if (isUnlocked) {
+          currentSkinId = s.id;
+          saveState();
+          renderSkinShop();
+        } else if (money >= s.price) {
+          money -= s.price;
+          unlockedSkins.push(s.id);
+          currentSkinId = s.id;
+          saveState();
+          renderSkinShop();
+        } else {
+          btn.textContent = 'Lipsă Lei';
+          setTimeout(renderSkinShop, 750);
+        }
+      };
+
+      row.appendChild(left);
+      row.appendChild(btn);
+      viewSkins.appendChild(row);
+    });
+  }
+
+  function switchTab(tab) {
+    [tabPhones, tabSkins, tabSettings].forEach(t => t.classList.remove('active'));
+    viewPhones.style.display = 'none';
+    viewSkins.style.display = 'none';
+    viewSettings.style.display = 'none';
+    if (tab === 'phones') { tabPhones.classList.add('active'); viewPhones.style.display = 'block'; renderPhoneShop(); }
+    if (tab === 'skins') { tabSkins.classList.add('active'); viewSkins.style.display = 'block'; renderSkinShop(); }
+    if (tab === 'settings') { tabSettings.classList.add('active'); viewSettings.style.display = 'flex'; }
+  }
+
+  document.getElementById('menu-btn').onclick = () => { switchTab('phones'); modalOverlay.style.display = 'flex'; };
+  document.getElementById('close-modal').onclick = () => { modalOverlay.style.display = 'none'; };
+  tabPhones.onclick = () => switchTab('phones');
+  tabSkins.onclick = () => switchTab('skins');
+  tabSettings.onclick = () => switchTab('settings');
+
+  document.getElementById('chk-sound').onchange = (e) => { soundEnabled = e.target.checked; };
+  document.getElementById('chk-vib').onchange = (e) => { vibEnabled = e.target.checked; };
+  document.getElementById('btn-reset-money').onclick = () => {
+    money = 0;
+    unlockedPhones = ['nokia3310']; currentPhoneId = 'nokia3310';
+    unlockedSkins = ['default']; currentSkinId = 'default';
+    saveState(); switchTab('phones'); repairPhone();
+  };
+
+  let width = 0, height = 0;
+  function resize() {
+    const rect = container.getBoundingClientRect();
+    width = rect.width || window.innerWidth;
+    height = rect.height || (window.innerHeight - 170);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let temperature = 20, explosionForce = 1.0, gravityScale = 1.0;
+  let isStressTesting = false, isSlowMo = false, isExploded = false;
+  let screenShake = 0, flashAlpha = 0;
+  const PHONE_W = 190, PHONE_H = 385;
+
+  let cracks = [], smoke = [], parts = [];
+  let audioCtx = null, humOsc = null, humGain = null;
+
+  function initAudio() {
+    if (!soundEnabled) return;
+    if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    humOsc = audioCtx.createOscillator();
+    humGain = audioCtx.createGain();
+    humOsc.type = 'sawtooth';
+    humOsc.frequency.value = 55;
+    humGain.gain.value = 0.0001;
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 150;
+    humOsc.connect(f); f.connect(humGain); humGain.connect(audioCtx.destination);
+    humOsc.start();
+  }
+
+  function playBoom() {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(25, now + 0.85);
+    g.gain.setValueAtTime(0.8, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.92);
+  }
+
+  function genCracks() {
+    cracks = [];
+    for (let i = 0; i < 14; i++) {
+      let cx = -10, cy = -25, ang = (i / 14) * Math.PI * 2;
+      const segs = [];
+      for (let s = 0; s < 7; s++) {
+        ang += (Math.random() - 0.5) * 0.6;
+        const nx = cx + Math.cos(ang) * 22, ny = cy + Math.sin(ang) * 22;
+        segs.push({ x1: cx, y1: cy, x2: nx, y2: ny });
+        cx = nx; cy = ny;
+      }
+      cracks.push({ th: 65 + i * 3.5, segs });
+    }
+  }
+  genCracks();
+
+  function triggerExplosion() {
+    if (isExploded) return;
+    isExploded = true;
+    isStressTesting = false;
+    btnStress.classList.remove('active');
+    btnStress.textContent = '🔥 Stress Test';
+    screenShake = 28 * explosionForce;
+    flashAlpha = 0.85;
+    playBoom();
+
+    const phoneObj = PHONES.find(x => x.id === currentPhoneId) || PHONES[0];
+    addReward(phoneObj.reward || 150);
+
+    if (vibEnabled) {
+      if (window.AndroidBridge && window.AndroidBridge.explodeVibrate) {
+        window.AndroidBridge.explodeVibrate();
+      } else if (navigator.vibrate) {
+        navigator.vibrate([120, 60, 350]);
+      }
+    }
+
+    const cx = width / 2, cy = height / 2 - 20, f = explosionForce;
+    parts = [
+      { type: 'lid', x: cx, y: cy, vx: (Math.random()-0.5)*18*f, vy: -16*f, a: 0, va: 0.2*f, r: 55, b: 0.72 },
+      { type: 'battery', x: cx-15, y: cy+30, vx: -14*f, vy: -14*f, a: 0, va: -0.3*f, r: 40, b: 0.82 },
+      { type: 'chip', x: cx+20, y: cy-30, vx: 16*f, vy: -18*f, a: 0, va: 0.45*f, r: 24, b: 0.88 },
+      { type: 'camera', x: cx-40, y: cy-120, vx: -16*f, vy: -19*f, a: 0, va: -0.35*f, r: 36, b: 0.8 },
+      { type: 'cog', x: cx+30, y: cy+110, vx: 17*f, vy: -15*f, a: 0, va: 0.4*f, r: 20, b: 0.9 },
+      { type: 'cog', x: cx-30, y: cy+120, vx: -15*f, vy: -16*f, a: 0, va: -0.4*f, r: 18, b: 0.9 }
+    ];
+  }
+
+  function repairPhone() {
+    isExploded = false;
+    isStressTesting = false;
+    btnStress.classList.remove('active');
+    btnStress.textContent = '🔥 Stress Test';
+    temperature = 20;
+    tempSlider.value = 20;
+    tempDisplay.textContent = '20 °C';
+    parts = []; smoke = [];
+    genCracks();
+  }
+
+  const tempSlider = document.getElementById('temp-slider');
+  const tempDisplay = document.getElementById('temp-display');
+  const forceSlider = document.getElementById('force-slider');
+  const gravSlider = document.getElementById('grav-slider');
+  const btnStress = document.getElementById('btn-stress');
+  const btnSlowmo = document.getElementById('btn-slowmo');
+
+  tempSlider.oninput = (e) => {
+    initAudio();
+    if (isExploded) return;
+    isStressTesting = false;
+    temperature = parseFloat(e.target.value);
+    tempDisplay.textContent = Math.round(temperature) + ' °C';
+    if (temperature >= 120) triggerExplosion();
+  };
+  forceSlider.oninput = (e) => { explosionForce = parseFloat(e.target.value); document.getElementById('force-display').textContent = explosionForce.toFixed(1) + 'x'; };
+  gravSlider.oninput = (e) => { gravityScale = parseFloat(e.target.value); document.getElementById('grav-display').textContent = gravityScale.toFixed(1) + 'x'; };
+  btnStress.onclick = () => {
+    initAudio();
+    if (isExploded) repairPhone();
+    isStressTesting = !isStressTesting;
+    btnStress.classList.toggle('active', isStressTesting);
+    btnStress.textContent = isStressTesting ? '⏸️ Pauză' : '🔥 Stress Test';
+  };
+  btnSlowmo.onclick = () => {
+    isSlowMo = !isSlowMo;
+    btnSlowmo.classList.toggle('active', isSlowMo);
+    btnSlowmo.textContent = isSlowMo ? '⏱️ 0.25x' : '⏱️ Slow-Mo';
+  };
+  document.getElementById('btn-reset').onclick = repairPhone;
+
+  function rRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawLens(cx, cy, r) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#64748b'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.65, 0, Math.PI * 2);
+    ctx.fillStyle = '#020617'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - r * 0.25, cy - r * 0.25, r * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56,189,248,0.75)'; ctx.fill();
+  }
+
+  function applySkinFill(x, y, p) {
+    if (currentSkinId === 'gold24k') {
+      const g = ctx.createLinearGradient(x, y, x + PHONE_W, y + PHONE_H);
+      g.addColorStop(0, '#fef08a'); g.addColorStop(0.5, '#eab308'); g.addColorStop(1, '#a16207');
+      ctx.fillStyle = g;
+    } else if (currentSkinId === 'silicone') {
+      ctx.fillStyle = '#2563eb';
+    } else if (currentSkinId === 'leather') {
+      const g = ctx.createLinearGradient(x, y, x + PHONE_W, y + PHONE_H);
+      g.addColorStop(0, '#78350f'); g.addColorStop(1, '#451a03');
+      ctx.fillStyle = g;
+    } else if (currentSkinId === 'magma') {
+      const g = ctx.createLinearGradient(x, y, x + PHONE_W, y + PHONE_H);
+      g.addColorStop(0, '#991b1b'); g.addColorStop(0.5, '#dc2626'); g.addColorStop(1, '#ea580c');
+      ctx.fillStyle = g;
+    } else if (currentSkinId === 'transparent') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    } else {
+      ctx.fillStyle = p.body;
+    }
+    ctx.fill();
+
+    ctx.save();
+    rRect(x, y, PHONE_W, PHONE_H, p.radius);
+    ctx.clip();
+
+    if (currentSkinId === 'dbrand_carbon' || currentSkinId === 'kevlar') {
+      ctx.fillStyle = currentSkinId === 'kevlar' ? '#0f172a' : '#111317';
+      ctx.fillRect(x, y, PHONE_W, PHONE_H);
+      ctx.fillStyle = currentSkinId === 'kevlar' ? 'rgba(56,189,248,0.08)' : 'rgba(255,255,255,0.06)';
+      for (let yy = y; yy < y + PHONE_H; yy += 8) {
+        for (let xx = x; xx < x + PHONE_W; xx += 8) {
+          if (((xx + yy) / 8) % 2 === 0) ctx.fillRect(xx, yy, 4, 4);
+        }
+      }
+    } else if (currentSkinId === 'leather') {
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      rRect(x + 8, y + 8, PHONE_W - 16, PHONE_H - 16, Math.max(6, p.radius - 6));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (currentSkinId === 'transparent') {
+      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(0, 15, 42, 0, Math.PI * 2); ctx.stroke();
+      rRect(-42, 65, 84, 110, 6);
+      ctx.fillStyle = '#1e293b'; ctx.fill(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('Li-Ion Battery', 0, 122);
+      rRect(-25, -45, 36, 36, 4);
+      ctx.fillStyle = '#334155'; ctx.fill();
+      ctx.fillStyle = '#f8fafc'; ctx.fillText('SOC', -7, -24);
+    }
+    ctx.restore();
+  }
+
+  function drawPhoneModel(heatRatio, isLid) {
+    const p = PHONES.find(x => x.id === currentPhoneId) || PHONES[0];
+    const x = -PHONE_W / 2, y = -PHONE_H / 2;
+
+    rRect(x - 4, y - 4, PHONE_W + 8, PHONE_H + 8, p.radius + 3);
+    ctx.fillStyle = currentSkinId === 'gold24k' ? '#fde047' : (currentSkinId === 'silicone' ? '#60a5fa' : p.frame);
+    ctx.fill();
+
+    rRect(x, y, PHONE_W, PHONE_H, p.radius);
+    applySkinFill(x, y, p);
+
+    if (heatRatio > 0 && !isLid) {
+      ctx.save();
+      rRect(x, y, PHONE_W, PHONE_H, p.radius);
+      ctx.clip();
+      const glow = ctx.createRadialGradient(-10, -25, 5, -10, -25, 60 + heatRatio * 145);
+      glow.addColorStop(0, `rgba(255, 220, 120, ${heatRatio})`);
+      glow.addColorStop(0.35, `rgba(255, 90, 0, ${heatRatio * 0.9})`);
+      glow.addColorStop(0.75, `rgba(220, 38, 38, ${heatRatio * 0.6})`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = glow;
+      ctx.fillRect(x, y, PHONE_W, PHONE_H);
+      ctx.restore();
+    }
+
+    if (temperature > 65 || isLid) {
+      ctx.save();
+      rRect(x, y, PHONE_W, PHONE_H, p.radius);
+      ctx.clip();
+      cracks.forEach(c => {
+        if (isLid || temperature >= c.th) {
+          ctx.beginPath();
+          c.segs.forEach((s, idx) => idx === 0 ? ctx.moveTo(s.x1, s.y1) : ctx.lineTo(s.x2, s.y2));
+          ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+        }
+      });
+      ctx.restore();
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+
+    if (p.id === 'magic8lite') {
+      // HONOR Magic 8 Lite: modul foto circular centrat sus cu inel auriu/argintiu + text MATRIX AI VISION
+      ctx.beginPath(); ctx.arc(0, y + 84, 52, 0, Math.PI * 2);
+      ctx.fillStyle = '#0d1110'; ctx.fill();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = '#c2b280'; ctx.stroke();
+
+      // Inel interior lucios
+      ctx.beginPath(); ctx.arc(0, y + 84, 38, 0, Math.PI * 2);
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.stroke();
+
+      // 2 lentile simetrice + senzor + blit LED
+      drawLens(-20, y + 66, 13);
+      drawLens(20, y + 66, 13);
+      ctx.beginPath(); ctx.arc(-20, y + 102, 8, 0, Math.PI * 2); ctx.fillStyle = '#18181b'; ctx.fill();
+      ctx.beginPath(); ctx.arc(20, y + 102, 6, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 6.5px sans-serif';
+      ctx.fillText('MATRIX', 0, y + 82);
+      ctx.fillText('108MP', 0, y + 90);
+
+      // Logo HONOR jos
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('HONOR', 0, 125);
+    } else if (p.id === 'iphone13') {
+      rRect(x + 14, y + 14, 82, 82, 20);
+      ctx.fillStyle = '#0f1115'; ctx.fill(); ctx.strokeStyle = '#334155'; ctx.stroke();
+      drawLens(x + 38, y + 38, 16);
+      drawLens(x + 72, y + 72, 16);
+      ctx.beginPath(); ctx.arc(x + 74, y + 35, 6, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath(); ctx.arc(0, 10, 16, 0, Math.PI * 2); ctx.fill();
+    } else if (p.id === 'iphone16pm') {
+      rRect(x + 14, y + 14, 92, 92, 22);
+      ctx.fillStyle = '#29221c'; ctx.fill(); ctx.strokeStyle = '#bfa78a'; ctx.lineWidth = 1.5; ctx.stroke();
+      drawLens(x + 38, y + 38, 16);
+      drawLens(x + 38, y + 82, 16);
+      drawLens(x + 80, y + 60, 16);
+      ctx.beginPath(); ctx.arc(x + 80, y + 30, 5.5, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 80, y + 90, 5, 0, Math.PI * 2); ctx.fillStyle = '#090a0d'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.38)';
+      ctx.beginPath(); ctx.arc(0, 14, 17, 0, Math.PI * 2); ctx.fill();
+    } else if (p.id === 'xiaomi15u') {
+      ctx.beginPath(); ctx.arc(0, y + 88, 56, 0, Math.PI * 2);
+      ctx.fillStyle = '#090a0d'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#d6d3d1'; ctx.stroke();
+      drawLens(-22, y + 68, 15);
+      drawLens(22, y + 68, 15);
+      drawLens(-22, y + 108, 15);
+      drawLens(22, y + 108, 13);
+      ctx.fillStyle = '#ef4444'; ctx.font = 'bold 9px sans-serif';
+      ctx.fillText('LEICA', 0, y + 91);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('XIAOMI', 0, 135);
+    } else if (p.id === 'nothing2a') {
+      rRect(x + 48, y + 48, 94, 42, 21);
+      ctx.fillStyle = '#090a0d'; ctx.fill(); ctx.strokeStyle = '#71717a'; ctx.stroke();
+      drawLens(-20, y + 69, 14);
+      drawLens(20, y + 69, 14);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, y + 69, 58, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, y + 69, 58, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = 'bold 11px monospace';
+      ctx.fillText('NOTHING', 0, 145);
+    } else if (p.id === 'note7') {
+      rRect(x + 52, y + 26, 86, 36, 10);
+      ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = '#94a3b8'; ctx.stroke();
+      drawLens(x + 76, y + 44, 13);
+      ctx.beginPath(); ctx.arc(x + 114, y + 44, 6, 0, Math.PI * 2); ctx.fillStyle = '#fef08a'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillText('SAMSUNG', 0, 85);
+      ctx.font = '10px sans-serif';
+      ctx.fillText('Galaxy Note7', 0, 102);
+    } else if (p.id === 's25ultra') {
+      drawLens(x + 36, y + 36, 15);
+      drawLens(x + 36, y + 74, 15);
+      drawLens(x + 36, y + 112, 15);
+      drawLens(x + 72, y + 55, 11);
+      drawLens(x + 72, y + 93, 11);
+      ctx.beginPath(); ctx.arc(x + 72, y + 34, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#fef9c3'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText('SAMSUNG', 0, 120);
+    } else if (p.id === 'edge50') {
+      rRect(x + 14, y + 14, 78, 92, 22);
+      ctx.fillStyle = '#115e59'; ctx.fill(); ctx.strokeStyle = '#5eead4'; ctx.stroke();
+      drawLens(x + 38, y + 40, 15);
+      drawLens(x + 38, y + 78, 15);
+      ctx.beginPath(); ctx.arc(x + 70, y + 58, 6, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 15, 18, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('M', 0, 20);
+    } else if (p.id === 'pixel9') {
+      rRect(x + 12, y + 34, PHONE_W - 24, 52, 26);
+      ctx.fillStyle = '#111827'; ctx.fill(); ctx.strokeStyle = '#9ca3af'; ctx.lineWidth = 2; ctx.stroke();
+      drawLens(x + 42, y + 60, 14);
+      drawLens(x + 80, y + 60, 14);
+      drawLens(x + 118, y + 60, 12);
+      ctx.beginPath(); ctx.arc(x + 150, y + 60, 5, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('G', 0, 35);
+    } else if (p.id === 'rog8') {
+      rRect(x + 16, y + 16, 84, 76, 12);
+      ctx.fillStyle = '#111827'; ctx.fill(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.stroke();
+      drawLens(x + 40, y + 38, 14);
+      drawLens(x + 76, y + 38, 12);
+      drawLens(x + 40, y + 70, 12);
+      ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-25, 20); ctx.lineTo(0, 5); ctx.lineTo(25, 20); ctx.lineTo(0, 35); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 9px monospace';
+      ctx.fillText('REPUBLIC OF GAMERS', 0, 130);
+    } else if (p.id === 'nokia3310') {
+      rRect(x + 65, y + 28, 60, 72, 16);
+      ctx.fillStyle = '#94a3b8'; ctx.fill();
+      drawLens(0, y + 52, 13);
+      ctx.beginPath(); ctx.arc(0, y + 82, 5, 0, Math.PI * 2); ctx.fillStyle = '#fef08a'; ctx.fill();
+      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('NOKIA', 0, 15);
+      ctx.fillStyle = '#0f172a';
+      rRect(-24, 135, 48, 12, 6); ctx.fill();
+    }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const rawDt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const dt = rawDt * (isSlowMo ? 0.25 : 1.0);
+
+    const pObj = PHONES.find(x => x.id === currentPhoneId) || PHONES[0];
+    if (isStressTesting && !isExploded) {
+      temperature = Math.min(120, temperature + (pObj.heatSpeed || 15) * dt);
+      tempSlider.value = temperature;
+      tempDisplay.textContent = Math.round(temperature) + ' °C';
+      if (temperature >= 120) triggerExplosion();
+    }
+
+    const heat = Math.max(0, (temperature - 20) / 100);
+    if (audioCtx && humGain) {
+      if (!isExploded && soundEnabled && heat > 0.02) {
+        humOsc.frequency.setTargetAtTime(55 + heat * 150, audioCtx.currentTime, 0.1);
+        humGain.gain.setTargetAtTime(heat * 0.14, audioCtx.currentTime, 0.1);
+      } else {
+        humGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+      }
+    }
+
+    document.getElementById('warning-banner').style.display = (!isExploded && temperature >= 95) ? 'block' : 'none';
+
+    const cx = width / 2, cy = height / 2 - 20;
+    if (!isExploded && temperature > 55 && Math.random() < 0.5) {
+      smoke.push({ x: cx + (Math.random()-0.5)*40, y: cy - 20, vx: (Math.random()-0.5)*25, vy: -45, s: 10, l: 1 });
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    if (screenShake > 0.2) {
+      ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+      screenShake *= Math.pow(0.04, dt);
+    }
+
+    ctx.save();
+    const vx = (!isExploded && heat > 0.65) ? (Math.random()-0.5)*7 : 0;
+    ctx.translate(cx + vx, cy);
+    if (!isExploded) {
+      drawPhoneModel(heat, false);
+    } else {
+      rRect(-PHONE_W/2, -PHONE_H/2, PHONE_W, PHONE_H, 22);
+      ctx.fillStyle = '#090a0f'; ctx.fill(); ctx.strokeStyle = '#334155'; ctx.stroke();
+    }
+    ctx.restore();
+
+    for (let i = smoke.length - 1; i >= 0; i--) {
+      const s = smoke.at(i);
+      s.x += s.vx * dt; s.y += s.vy * dt; s.s += 16 * dt; s.l -= 0.8 * dt;
+      if (s.l <= 0) { smoke.splice(i, 1); continue; }
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(180,185,195,${0.35 * s.l})`; ctx.fill();
+    }
+
+    const grav = 22 * gravityScale;
+    parts.forEach(p => {
+      p.vy += grav * dt; p.x += p.vx * 60 * dt; p.y += p.vy * 60 * dt; p.a += p.va * 60 * dt;
+      if (p.x - p.r < 0) { p.x = p.r; p.vx = Math.abs(p.vx) * p.b; }
+      if (p.x + p.r > width) { p.x = width - p.r; p.vx = -Math.abs(p.vx) * p.b; }
+      if (p.y - p.r < 0) { p.y = p.r; p.vy = Math.abs(p.vy) * p.b; }
+      if (p.y + p.r > height) { p.y = height - p.r; p.vy = -Math.abs(p.vy) * p.b; p.vx *= 0.94; }
+
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      if (p.type === 'lid') drawPhoneModel(0.2, true);
+      else if (p.type === 'battery') {
+        rRect(-36, -70, 72, 140, 8); ctx.fillStyle = '#1e293b'; ctx.fill();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('⚠️ BATTERY', 0, 4);
+      } else if (p.type === 'chip') {
+        rRect(-22, -22, 44, 44, 6); ctx.fillStyle = '#ea580c'; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('CPU', 0, 4);
+      } else {
+        ctx.beginPath(); ctx.arc(0, 0, p.r * 0.8, 0, Math.PI*2);
+        ctx.fillStyle = '#64748b'; ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    if (flashAlpha > 0.01) {
+      ctx.fillStyle = `rgba(255,237,213,${flashAlpha})`;
+      ctx.fillRect(0, 0, width, height);
+      flashAlpha *= Math.pow(0.02, dt);
+    }
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
